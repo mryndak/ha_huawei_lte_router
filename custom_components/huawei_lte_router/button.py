@@ -1,0 +1,48 @@
+"""Przycisk wyszukiwania sieci operatorów."""
+
+from __future__ import annotations
+
+import logging
+
+from homeassistant.components.button import ButtonEntity
+from homeassistant.const import EntityCategory
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+
+from .coordinator import RouterConfigEntry, RouterCoordinator
+from .entity import RouterEntity
+
+_LOGGER = logging.getLogger(__name__)
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: RouterConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    async_add_entities([ScanNetworksButton(entry.runtime_data)])
+
+
+class ScanNetworksButton(RouterEntity, ButtonEntity):
+    """Wyszukuje sieci w tle; wynik trafia do czujnika "Dostępne sieci"."""
+
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, coordinator: RouterCoordinator) -> None:
+        super().__init__(coordinator, "scan_networks")
+
+    async def async_press(self) -> None:
+        if self.coordinator.scanning:
+            raise HomeAssistantError("Wyszukiwanie sieci już trwa")
+
+        async def scan() -> None:
+            try:
+                await self.coordinator.async_scan_networks()
+            except HomeAssistantError as err:
+                _LOGGER.warning("%s", err)
+
+        # Skanowanie trwa minuty: nie blokuj interfejsu na czas jego trwania
+        self.coordinator.config_entry.async_create_background_task(
+            self.hass, scan(), "huawei_lte_router_scan_networks"
+        )

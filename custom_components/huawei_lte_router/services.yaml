@@ -1,0 +1,20 @@
+set_lte_bands:
+  fields:
+    bands:
+      required: true
+      example: "B1+B3+B7"
+      selector:
+        text:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: huawei_lte_router
+
+scan_networks:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: huawei_lte_router

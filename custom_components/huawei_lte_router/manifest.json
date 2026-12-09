@@ -1,0 +1,13 @@
+{
+  "domain": "huawei_lte_router",
+  "name": "Huawei LTE Router (pasma, sygnał, sieć)",
+  "codeowners": ["@mryndak"],
+  "config_flow": true,
+  "documentation": "https://github.com/mryndak/ha_huawei_lte_router",
+  "integration_type": "device",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/mryndak/ha_huawei_lte_router/issues",
+  "loggers": ["huawei_lte_api"],
+  "requirements": ["huawei-lte-api>=1.11.0"],
+  "version": "0.1.0"
+}

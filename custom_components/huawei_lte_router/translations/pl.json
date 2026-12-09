@@ -1,0 +1,152 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Router Huawei LTE",
+        "description": "Podaj adres panelu routera i dane logowania administratora.",
+        "data": {
+          "url": "Adres routera",
+          "username": "Użytkownik",
+          "password": "Hasło"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Zaloguj ponownie",
+        "description": "Router {url} nie przyjmuje zapisanych danych logowania. Podaj je ponownie.",
+        "data": {
+          "username": "Użytkownik",
+          "password": "Hasło"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Brak połączenia z routerem.",
+      "invalid_auth": "Nieprawidłowy login lub hasło (albo router zablokował logowanie po zbyt wielu próbach).",
+      "unknown": "Nieoczekiwany błąd, szczegóły w logu."
+    },
+    "abort": {
+      "already_configured": "Ten router jest już dodany.",
+      "reauth_successful": "Zalogowano ponownie."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opcje",
+        "data": {
+          "scan_interval": "Odświeżanie (sekundy)",
+          "presets": "Zestawy pasm LTE na liście wyboru"
+        },
+        "data_description": {
+          "presets": "Zestawy oddzielone przecinkiem, pasma znakiem +, np. 1+3+7+20, 1+3+7, 3+7. Pokazywane są tylko zestawy obsługiwane przez router."
+        }
+      }
+    },
+    "error": {
+      "invalid_presets": "Nieprawidłowy zapis zestawów pasm."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "carrier_aggregation": { "name": "Agregacja pasm (LTE+)" },
+      "connected": { "name": "Połączenie z internetem" },
+      "roaming": { "name": "Roaming" }
+    },
+    "button": {
+      "scan_networks": { "name": "Wyszukaj sieci" }
+    },
+    "select": {
+      "lte_band_preset": { "name": "Pasma LTE" },
+      "network_mode": {
+        "name": "Tryb sieci",
+        "state": {
+          "auto": "Automatyczny",
+          "4g_only": "Tylko 4G",
+          "4g_3g": "4G / 3G",
+          "4g_2g": "4G / 2G",
+          "3g_only": "Tylko 3G",
+          "3g_2g": "3G / 2G",
+          "2g_only": "Tylko 2G"
+        }
+      },
+      "network_selection": {
+        "name": "Wyszukiwanie sieci",
+        "state": {
+          "auto": "Automatyczne",
+          "manual": "Ręczne"
+        }
+      },
+      "preferred_network": { "name": "Sieć operatora" }
+    },
+    "sensor": {
+      "rsrp": { "name": "RSRP" },
+      "rsrq": { "name": "RSRQ" },
+      "rssi": { "name": "RSSI" },
+      "sinr": { "name": "SINR" },
+      "signal_bars": { "name": "Siła sygnału (kreski)" },
+      "band": { "name": "Pasmo główne" },
+      "dl_bandwidth": { "name": "Szerokość kanału pobierania" },
+      "ul_bandwidth": { "name": "Szerokość kanału wysyłania" },
+      "tx_power": { "name": "Moc nadawania" },
+      "cqi": { "name": "CQI" },
+      "dl_mcs": { "name": "MCS pobierania" },
+      "ul_mcs": { "name": "MCS wysyłania" },
+      "cell_id": { "name": "ID komórki" },
+      "pci": { "name": "PCI" },
+      "enodeb_id": { "name": "eNodeB ID" },
+      "tac": { "name": "TAC" },
+      "earfcn": { "name": "EARFCN" },
+      "dl_frequency": { "name": "Częstotliwość pobierania" },
+      "ul_frequency": { "name": "Częstotliwość wysyłania" },
+      "transmission_mode": { "name": "Tryb transmisji" },
+      "network_type": { "name": "Typ sieci" },
+      "connection_status": {
+        "name": "Stan połączenia",
+        "state": {
+          "connecting": "Łączenie",
+          "connected": "Połączony",
+          "disconnected": "Rozłączony",
+          "disconnecting": "Rozłączanie",
+          "other": "Inny"
+        }
+      },
+      "operator": { "name": "Operator" },
+      "lte_bands": { "name": "Włączone pasma LTE" },
+      "available_networks": { "name": "Dostępne sieci" },
+      "wan_ip": { "name": "Adres IP WAN" },
+      "download_rate": { "name": "Prędkość pobierania" },
+      "upload_rate": { "name": "Prędkość wysyłania" },
+      "total_download": { "name": "Pobrane dane" },
+      "total_upload": { "name": "Wysłane dane" }
+    },
+    "switch": {
+      "lte_band": { "name": "Pasmo {band}" }
+    }
+  },
+  "services": {
+    "set_lte_bands": {
+      "name": "Ustaw pasma LTE",
+      "description": "Włącza w routerze tylko podane pasma LTE (blokada pasm). Router na chwilę rozłącza internet.",
+      "fields": {
+        "bands": {
+          "name": "Pasma",
+          "description": "Pasma do włączenia, np. B1+B3+B7 albo 1,3,7."
+        },
+        "config_entry_id": {
+          "name": "Router",
+          "description": "Potrzebne tylko przy kilku routerach."
+        }
+      }
+    },
+    "scan_networks": {
+      "name": "Wyszukaj sieci",
+      "description": "Wyszukuje dostępne sieci operatorów (do kilku minut, internet zostaje przerwany). Wynik trafia do czujnika Dostępne sieci i listy Sieć operatora.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Router",
+          "description": "Potrzebne tylko przy kilku routerach."
+        }
+      }
+    }
+  }
+}
