@@ -45,7 +45,7 @@ i ustawień zależy od modelu i oprogramowania.
 | RSRP, RSSI | dBm | `device/signal` |
 | RSRQ, SINR | dB | `device/signal` |
 | Siła sygnału (kreski) | 0–5 | `monitoring/status` |
-| Pasmo główne | `Bn` | `device/signal` |
+| Pasmo główne | np. `B3 (1800 MHz)` | `device/signal` |
 | Szerokość kanału pobierania / wysyłania | MHz | `device/signal` |
 | Moc nadawania¹ | dBm (PUSCH; pozostałe w atrybutach) | `device/signal` |
 | CQI¹, MCS pobierania / wysyłania¹ | | `device/signal` |
@@ -55,7 +55,7 @@ i ustawień zależy od modelu i oprogramowania.
 | Typ sieci | `LTE`, `LTE+`, `HSPA+`… | `monitoring/status` |
 | Stan połączenia | enum | `monitoring/status` |
 | Operator | nazwa; atrybuty: kod PLMN, technologia, tryb wyboru sieci | `net/current-plmn`, `net/register` |
-| Włączone pasma LTE | np. `B1+B3+B7`; atrybuty: maska, pasma obsługiwane | `net/net-mode` |
+| Włączone pasma LTE | np. `B1+B3+B7 (2100/1800/2600 MHz)`; atrybuty: maska, częstotliwości, pasma obsługiwane | `net/net-mode` |
 | Dostępne sieci | liczba; atrybut: lista sieci z ostatniego wyszukiwania | `net/plmn-list` |
 | Adres IP WAN¹ | | `device/information` |
 | Prędkość pobierania / wysyłania | Mbit/s | `monitoring/traffic-statistics` |
@@ -81,8 +81,16 @@ i ustawień zależy od modelu i oprogramowania.
 | Wyszukiwanie sieci | select | Automatyczne / ręczne (`net/register`). Ręczne bez wskazanej sieci rejestruje router w bieżącej sieci. |
 | Sieć operatora | select | Ręczny wybór sieci (PLMN + RAT) spośród wyników wyszukiwania; sieci zabronione są pomijane |
 | Wyszukaj sieci | button | Uruchamia wyszukiwanie sieci w tle |
+| Wi-Fi | switch | Włącza / wyłącza wszystkie nadajniki Wi-Fi (`wlan/status-switch-settings`). Tworzony, gdy router udostępnia ten punkt końcowy. |
+| Wi-Fi 2,4 GHz, Wi-Fi 5 GHz | switch | Osobne nadajniki; tworzone przy routerach dwuzakresowych |
+| Uruchom ponownie | button | Restart routera (`device/control`, `Control=1`) |
 
 Zmiana pasm zachowuje tryb sieci, a zmiana trybu sieci zachowuje maskę pasm.
+Przełączanie Wi-Fi zmienia wyłącznie pole `wifienable` nadajników; nazwy sieci i hasła
+nie są przesyłane.
+
+Pasma są opisane częstotliwością, np. `B1 (2100 MHz)`, `B38 (2600 MHz TDD)`, a zestawy
+`B1+B3+B7 (2100/1800/2600 MHz)`.
 
 ## Akcje
 
@@ -121,6 +129,11 @@ response_variable: wynik
 * **Ręczny wybór sieci.** Rejestracja w sieci bez umowy roamingowej pozostawia router
   bez transmisji danych. Powrót do wyszukiwania automatycznego jest możliwy z sieci
   lokalnej.
+* **Restart i Wi-Fi.** Restart przerywa połączenie z internetem na czas uruchamiania
+  routera (zwykle 1–2 min); encje są w tym czasie niedostępne, a po powrocie routera
+  integracja loguje się ponownie. Wyłączenie Wi-Fi rozłącza urządzenia połączone
+  bezprzewodowo z routerem; jeśli Home Assistant łączy się z routerem przez jego Wi-Fi,
+  ponowne włączenie z poziomu Home Assistanta nie będzie możliwe.
 * **Wyniki wyszukiwania** są przechowywane w pamięci do restartu Home Assistanta.
 * **Sesje.** Router ogranicza liczbę sesji administratora. Równoległe logowanie
   (panel WWW, integracja `huawei_lte`) może unieważnić sesję; integracja loguje się

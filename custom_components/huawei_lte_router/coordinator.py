@@ -32,6 +32,7 @@ from .helpers import (
     parse_plmn_list,
     parse_presets,
     supported_bands,
+    wifi_radios,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -164,6 +165,29 @@ class RouterCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def async_set_manual_network(self, numeric: str, rat: str) -> None:
         await self._write(self.api.set_register, "1", numeric, rat)
+
+    @property
+    def wifi_radio_indexes(self) -> list[str]:
+        """Indeksy nadajników Wi-Fi wykryte przy starcie (puste: brak obsługi)."""
+        return [str(radio["index"]) for radio in wifi_radios(self.static.get("wifi"))]
+
+    def wifi_enabled(self, index: str | None = None) -> bool | None:
+        radios = wifi_radios(self.section("wifi"))
+        if index is not None:
+            radios = [radio for radio in radios if str(radio.get("index")) == index]
+        if not radios:
+            return None
+        return any(str(radio.get("wifienable")) == "1" for radio in radios)
+
+    async def async_set_wifi(self, enabled: bool, index: str | None = None) -> None:
+        await self._write(self.api.set_wifi, enabled, index)
+
+    async def async_reboot(self) -> None:
+        """Uruchom router ponownie; encje będą niedostępne, dopóki nie wróci."""
+        try:
+            await self.hass.async_add_executor_job(self.api.reboot)
+        except RouterError as err:
+            raise HomeAssistantError(f"Router odrzucił restart: {err}") from err
 
     async def async_scan_networks(self) -> list[dict[str, str]]:
         """Wyszukaj sieci operatorów (do kilku minut, internet zostanie przerwany)."""

@@ -29,7 +29,9 @@ from .helpers import (
     CONNECTION_STATUSES,
     NETWORK_TYPES,
     RAT_NAMES,
-    bands_label,
+    band_frequency,
+    band_name,
+    bands_display,
     frequency_mhz,
     integer,
     is_all_bands,
@@ -59,7 +61,8 @@ def _text(section: str, key: str) -> Callable[[RouterCoordinator], Any]:
 
 def _band(c: RouterCoordinator) -> str | None:
     band = c.section("signal").get("band")
-    return f"B{band}" if band not in (None, "") else None
+    number_ = integer(band)
+    return band_name(number_) if number_ is not None else None
 
 
 def _network_type(c: RouterCoordinator) -> str | None:
@@ -105,12 +108,15 @@ def _lte_bands(c: RouterCoordinator) -> str | None:
         return None
     if is_all_bands(mask, c.supported_bands):
         return "Wszystkie"
-    return bands_label(c.enabled_bands) or None
+    return bands_display(c.enabled_bands) or None
 
 
 def _lte_bands_attrs(c: RouterCoordinator) -> dict[str, Any]:
     return {
         "wlaczone": c.enabled_bands,
+        "czestotliwosci": {
+            f"B{band}": band_frequency(band) for band in c.enabled_bands
+        },
         "obslugiwane": c.supported_bands,
         "maska": c.section("net_mode").get("LTEBand"),
     }

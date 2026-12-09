@@ -53,7 +53,8 @@
       "roaming": { "name": "Roaming" }
     },
     "button": {
-      "scan_networks": { "name": "Scan networks" }
+      "scan_networks": { "name": "Scan networks" },
+      "reboot": { "name": "Restart" }
     },
     "select": {
       "lte_band_preset": { "name": "LTE bands" },
@@ -120,7 +121,9 @@
       "total_upload": { "name": "Uploaded data" }
     },
     "switch": {
-      "lte_band": { "name": "Band {band}" }
+      "lte_band": { "name": "Band {band}" },
+      "wifi": { "name": "Wi-Fi" },
+      "wifi_band": { "name": "Wi-Fi {band}" }
     }
   },
   "services": {
