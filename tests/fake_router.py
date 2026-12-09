@@ -22,7 +22,7 @@ PASSWORD = "tajne-haslo"
 USERNAME = "admin"
 SERIAL = "TEST1234567890"
 
-# Odpowiedzi skopiowane z prawdziwego B628-265 w sieci Play (dane osobiste zmienione)
+# Przykładowe odpowiedzi API routera B628-265 (dane testowe)
 INITIAL_STATE: dict[str, Any] = {
     "signal": {
         "pci": "164", "sc": "", "cell_id": "7692350", "rsrq": "-7.0dB", "rsrp": "-94dBm",
