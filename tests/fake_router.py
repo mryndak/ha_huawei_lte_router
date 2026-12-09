@@ -76,6 +76,12 @@ INITIAL_STATE: dict[str, Any] = {
             {"Name": "All bands", "Value": "7fffffffffffffff"},
         ]},
     },
+    "wifi": {
+        "radios": {"radio": [
+            {"wifienable": "1", "index": "0", "ID": "InternetGatewayDevice.X_Config.Wifi.Radio.1."},
+            {"wifienable": "1", "index": "1", "ID": "InternetGatewayDevice.X_Config.Wifi.Radio.2."},
+        ]},
+    },
     "plmn_list": {
         "Networks": {"Network": [
             {"Index": "0", "State": "2", "FullName": "PLAY", "ShortName": "PLAY",
@@ -99,6 +105,7 @@ GET_ROUTES = {
     "device/basic_information": "basic_information",
     "net/net-mode-list": "mode_list",
     "net/plmn-list": "plmn_list",
+    "wlan/status-switch-settings": "wifi",
 }
 # Odczyty dostępne bez logowania (jak w prawdziwym routerze)
 PUBLIC = {"device/basic_information"}
@@ -145,7 +152,8 @@ class FakeRouter:
         self.logins = 0
         self.failed_logins = 0
         self.scans = 0
-        self.writes: list[tuple[str, dict[str, str]]] = []
+        self.writes: list[tuple[str, Any]] = []
+        self.reboots = 0
         self.offline = False
         # B628 z "emui webui 6.0" loguje przez SCRAM; False: stare logowanie SHA256
         self.scram = True
@@ -228,7 +236,9 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             root = ElementTree.fromstring(raw)
         except ElementTree.ParseError:
+            self.xml = None
             return {}
+        self.xml = root
         return {child.tag: (child.text or "") for child in root}
 
     # --- żądania --------------------------------------------------------------
@@ -254,7 +264,7 @@ class _Handler(BaseHTTPRequestHandler):
             return
         endpoint = path.removeprefix("api/")
         key = GET_ROUTES.get(endpoint)
-        if key is None:
+        if key is None or key not in router.state:
             self._send(error(100002))
             return
         if endpoint not in PUBLIC and not self._logged_in():
@@ -353,6 +363,37 @@ class _Handler(BaseHTTPRequestHandler):
                     "LTEBand": body["LTEBand"],
                 }
             self._send(response("OK"), {"__RequestVerificationToken": secrets.token_hex(16)})
+            return
+        if endpoint == "wlan/status-switch-settings":
+            radios = [
+                {child.tag: (child.text or "") for child in radio}
+                for radio in self.xml.iter("radio")
+            ]
+            known = {r["index"]: r for r in router.state["wifi"]["radios"]["radio"]}
+            # router przyjmuje tylko pełną listę nadajników w niezmienionej postaci
+            if (
+                body.get("WifiRestart") != "1"
+                or sorted(r.get("index") for r in radios) != sorted(known)
+                or any(
+                    {k: v for k, v in r.items() if k != "wifienable"}
+                    != {k: v for k, v in known[r["index"]].items() if k != "wifienable"}
+                    for r in radios
+                )
+            ):
+                self._send(error(125003))
+                return
+            with router.lock:
+                router.writes.append((endpoint, radios))
+                router.state["wifi"]["radios"]["radio"] = radios
+            self._send(response("OK"), {"__RequestVerificationToken": secrets.token_hex(16)})
+            return
+        if endpoint == "device/control":
+            with router.lock:
+                router.writes.append((endpoint, body))
+                if body.get("Control") == "1":
+                    router.reboots += 1
+                    router.sessions.clear()
+            self._send(response("OK"))
             return
         if endpoint == "net/register":
             with router.lock:

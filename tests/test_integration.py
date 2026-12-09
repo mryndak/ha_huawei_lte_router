@@ -55,7 +55,7 @@ async def test_signal_and_network_sensors(ha: HomeAssistant, router: FakeRouter)
     assert float(state(ha, "sensor", "rsrq").state) == -7
     assert float(state(ha, "sensor", "rssi").state) == -71
     assert float(state(ha, "sensor", "sinr").state) == 16
-    assert state(ha, "sensor", "band").state == "B3"
+    assert state(ha, "sensor", "band").state == "B3 (1800 MHz)"
     assert float(state(ha, "sensor", "dl_bandwidth").state) == 15
     assert float(state(ha, "sensor", "dl_frequency").state) == 1872.5
     assert float(state(ha, "sensor", "tx_power").state) == 13
@@ -75,7 +75,7 @@ async def test_signal_and_network_sensors(ha: HomeAssistant, router: FakeRouter)
     assert operator.attributes["wybor_sieci"] == "automatyczny"
 
     bands = state(ha, "sensor", "lte_bands")
-    assert bands.state == "B1+B3+B7+B20"
+    assert bands.state == "B1+B3+B7+B20 (2100/1800/2600/800 MHz)"
     assert bands.attributes["obslugiwane"] == [1, 3, 7, 8, 20, 28, 32, 38, 41]
 
     # 9796 B/s -> Mbit/s (sugerowana jednostka)
@@ -106,26 +106,26 @@ async def test_device_info(ha: HomeAssistant, router: FakeRouter) -> None:
 async def test_band_preset_select(ha: HomeAssistant, router: FakeRouter) -> None:
     await setup_entry(ha, router)
     preset = state(ha, "select", "lte_band_preset")
-    assert preset.state == "B1+B3+B7+B20"
+    assert preset.state == "B1+B3+B7+B20 (2100/1800/2600/800 MHz)"
     assert preset.attributes["options"] == [
         "Wszystkie (auto)",
-        "B1+B3+B7+B20",
-        "B1+B3+B7",
-        "B3+B7",
-        "B1+B3",
-        "B3",
-        "B7",
-        "B20",
+        "B1+B3+B7+B20 (2100/1800/2600/800 MHz)",
+        "B1+B3+B7 (2100/1800/2600 MHz)",
+        "B3+B7 (1800/2600 MHz)",
+        "B1+B3 (2100/1800 MHz)",
+        "B3 (1800 MHz)",
+        "B7 (2600 MHz)",
+        "B20 (800 MHz)",
     ]
 
-    await _select(ha, "lte_band_preset", "B3+B7")
+    await _select(ha, "lte_band_preset", "B3+B7 (1800/2600 MHz)")
     assert router.state["net_mode"] == {
         "NetworkMode": "03",  # tryb sieci bez zmian
         "NetworkBand": "3FFFFFFF",
         "LTEBand": "44",
     }
-    assert state(ha, "select", "lte_band_preset").state == "B3+B7"
-    assert state(ha, "sensor", "lte_bands").state == "B3+B7"
+    assert state(ha, "select", "lte_band_preset").state == "B3+B7 (1800/2600 MHz)"
+    assert state(ha, "sensor", "lte_bands").state == "B3+B7 (1800/2600 MHz)"
     assert state(ha, "switch", "lte_band_20").state == STATE_OFF
 
     await _select(ha, "lte_band_preset", "Wszystkie (auto)")
@@ -139,10 +139,10 @@ async def test_custom_presets_from_options(ha: HomeAssistant, router: FakeRouter
     await setup_entry(ha, router, options={"scan_interval": 30, "presets": "3+7+20, 1+3"})
     assert state(ha, "select", "lte_band_preset").attributes["options"] == [
         "Wszystkie (auto)",
-        "B3+B7+B20",
-        "B1+B3",
+        "B3+B7+B20 (1800/2600/800 MHz)",
+        "B1+B3 (2100/1800 MHz)",
         # obecne ustawienie routera spoza zestawów też jest na liście
-        "B1+B3+B7+B20",
+        "B1+B3+B7+B20 (2100/1800/2600/800 MHz)",
     ]
 
 
@@ -150,13 +150,13 @@ async def test_band_switches(ha: HomeAssistant, router: FakeRouter) -> None:
     await setup_entry(ha, router)
     assert state(ha, "switch", "lte_band_3").state == STATE_ON
     assert state(ha, "switch", "lte_band_8").state == STATE_OFF
-    assert state(ha, "switch", "lte_band_3").name.endswith("Pasmo B3") or "B3" in (
-        state(ha, "switch", "lte_band_3").name
-    )
+    # nazwa z częstotliwością, np. "Huawei B628-265 Band B3 (1800 MHz)"
+    assert state(ha, "switch", "lte_band_3").name.endswith("B3 (1800 MHz)")
+    assert state(ha, "switch", "lte_band_7").name.endswith("B7 (2600 MHz)")
 
     await _switch(ha, 8, True)
     assert router.state["net_mode"]["LTEBand"] == "800C5"
-    assert state(ha, "sensor", "lte_bands").state == "B1+B3+B7+B8+B20"
+    assert state(ha, "sensor", "lte_bands").state == "B1+B3+B7+B8+B20 (2100/1800/2600/900/800 MHz)"
 
     await _switch(ha, 20, False)
     await _switch(ha, 8, False)
@@ -273,6 +273,78 @@ async def test_scan_button_runs_in_background(ha: HomeAssistant, router: FakeRou
     assert state(ha, "sensor", "available_networks").state == "3"
 
 
+async def test_wifi_switches(ha: HomeAssistant, router: FakeRouter) -> None:
+    """Wi-Fi: przełącznik wszystkich nadajników i osobne dla 2,4 / 5 GHz (atrapa)."""
+    await setup_entry(ha, router)
+    assert state(ha, "switch", "wifi").state == STATE_ON
+    assert state(ha, "switch", "wifi_0").name.endswith("Wi-Fi 2,4 GHz")
+    assert state(ha, "switch", "wifi_1").name.endswith("Wi-Fi 5 GHz")
+
+    await ha.services.async_call(
+        "switch", "turn_off", {"entity_id": entity_id(ha, "switch", "wifi_1")}, blocking=True
+    )
+    radios = {r["index"]: r["wifienable"] for r in router.state["wifi"]["radios"]["radio"]}
+    assert radios == {"0": "1", "1": "0"}
+    assert state(ha, "switch", "wifi_1").state == STATE_OFF
+    # Wi-Fi jest włączone, dopóki działa którykolwiek nadajnik
+    assert state(ha, "switch", "wifi").state == STATE_ON
+
+    await ha.services.async_call(
+        "switch", "turn_off", {"entity_id": entity_id(ha, "switch", "wifi")}, blocking=True
+    )
+    radios = {r["index"]: r["wifienable"] for r in router.state["wifi"]["radios"]["radio"]}
+    assert radios == {"0": "0", "1": "0"}
+    assert state(ha, "switch", "wifi").state == STATE_OFF
+
+    await ha.services.async_call(
+        "switch", "turn_on", {"entity_id": entity_id(ha, "switch", "wifi")}, blocking=True
+    )
+    radios = {r["index"]: r["wifienable"] for r in router.state["wifi"]["radios"]["radio"]}
+    assert radios == {"0": "1", "1": "1"}
+    # zapis zawiera pełną listę nadajników z identyfikatorami, bez nazw sieci i haseł
+    endpoint, sent = router.writes[-1]
+    assert endpoint == "wlan/status-switch-settings"
+    assert {tuple(sorted(radio)) for radio in sent} == {("ID", "index", "wifienable")}
+
+
+async def test_single_radio_has_one_wifi_switch(ha: HomeAssistant, router: FakeRouter) -> None:
+    router.state["wifi"]["radios"]["radio"] = router.state["wifi"]["radios"]["radio"][:1]
+    await setup_entry(ha, router)
+    assert state(ha, "switch", "wifi").state == STATE_ON
+    from homeassistant.helpers import entity_registry as er
+
+    registry = er.async_get(ha)
+    assert registry.async_get_entity_id("switch", DOMAIN, "TEST1234567890_wifi_0") is None
+
+
+async def test_no_wifi_switch_when_unsupported(ha: HomeAssistant, router: FakeRouter) -> None:
+    del router.state["wifi"]
+    await setup_entry(ha, router)
+    from homeassistant.helpers import entity_registry as er
+
+    registry = er.async_get(ha)
+    assert registry.async_get_entity_id("switch", DOMAIN, "TEST1234567890_wifi") is None
+
+
+async def test_reboot_button(
+    ha: HomeAssistant, router: FakeRouter, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Restart (atrapa): polecenie device/control, potem ponowne logowanie."""
+    await setup_entry(ha, router)
+    assert router.logins == 1
+    await ha.services.async_call(
+        "button", "press", {"entity_id": entity_id(ha, "button", "reboot")}, blocking=True
+    )
+    assert router.reboots == 1
+    assert ("device/control", {"Control": "1"}) in router.writes
+    assert router.sessions == set()
+
+    # po restarcie integracja loguje się od nowa przy kolejnym odczycie
+    await _tick(ha)
+    assert router.logins == 2
+    assert float(state(ha, "sensor", "rsrp").state) == -94
+
+
 async def test_scram_login(ha: HomeAssistant, router: FakeRouter) -> None:
     """B628 (emui webui 6.0) loguje się przez SCRAM, także z huawei-lte-api 1.11."""
     entry = await setup_entry(ha, router)
@@ -348,4 +420,4 @@ async def test_options_change_reloads(ha: HomeAssistant, router: FakeRouter) -> 
     await ha.async_block_till_done()
     assert entry.state is ConfigEntryState.LOADED
     assert entry.runtime_data.update_interval == timedelta(seconds=60)
-    assert "B1+B3" not in state(ha, "select", "lte_band_preset").attributes["options"]
+    assert "B1+B3 (2100/1800 MHz)" not in state(ha, "select", "lte_band_preset").attributes["options"]

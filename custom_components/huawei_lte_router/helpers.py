@@ -96,9 +96,70 @@ def format_mask(mask: int) -> str:
     return f"{mask:X}"
 
 
+# Częstotliwość pasm LTE (MHz, nazwa zwyczajowa)
+BAND_FREQUENCIES: dict[int, str] = {
+    1: "2100",
+    2: "1900",
+    3: "1800",
+    4: "1700",
+    5: "850",
+    7: "2600",
+    8: "900",
+    12: "700",
+    13: "700",
+    14: "700",
+    17: "700",
+    18: "800",
+    19: "800",
+    20: "800",
+    25: "1900",
+    26: "850",
+    28: "700",
+    29: "700",
+    30: "2300",
+    32: "1500",
+    34: "2000",
+    38: "2600",
+    39: "1900",
+    40: "2300",
+    41: "2500",
+    42: "3500",
+    43: "3700",
+    46: "5200",
+    48: "3600",
+}
+
+
+def band_frequency(band: int) -> str | None:
+    return BAND_FREQUENCIES.get(band)
+
+
+# Pasma TDD (pozostałe z tabeli to FDD)
+TDD_BANDS = {34, 38, 39, 40, 41, 42, 43, 46, 48}
+
+
+def band_name(band: int) -> str:
+    """3 -> 'B3 (1800 MHz)', 38 -> 'B38 (2600 MHz TDD)'."""
+    frequency = band_frequency(band)
+    if not frequency:
+        return f"B{band}"
+    duplex = " TDD" if band in TDD_BANDS else ""
+    return f"B{band} ({frequency} MHz{duplex})"
+
+
 def bands_label(bands: Iterable[int]) -> str:
     """[1, 3, 7] -> 'B1+B3+B7'."""
     return "+".join(f"B{band}" for band in sorted(set(bands)))
+
+
+def bands_display(bands: Iterable[int]) -> str:
+    """[1, 3, 7] -> 'B1+B3+B7 (2100/1800/2600 MHz)'."""
+    ordered = sorted(set(bands))
+    label = bands_label(ordered)
+    frequencies = [band_frequency(band) or "?" for band in ordered]
+    if not ordered or all(f == "?" for f in frequencies):
+        return label
+    return f"{label} ({'/'.join(frequencies)} MHz)"
 
 
 def parse_bands(value: Any) -> list[int]:
@@ -185,7 +246,7 @@ def preset_options(presets: list[list[int]], supported: list[int]) -> list[str]:
     options = [ALL_BANDS_OPTION]
     for bands in presets:
         if bands and all(band in supported for band in bands):
-            label = bands_label(bands)
+            label = bands_display(bands)
             if label not in options and sorted(bands) != supported:
                 options.append(label)
     return options
@@ -197,13 +258,14 @@ def current_preset(mask: int | None, supported: list[int]) -> str | None:
     if is_all_bands(mask, supported):
         return ALL_BANDS_OPTION
     bands = effective_bands(mask, supported)
-    return bands_label(bands) if bands else None
+    return bands_display(bands) if bands else None
 
 
 def option_to_mask(option: str) -> int:
+    """'B1+B3 (2100/1800 MHz)' lub 'B1+B3' -> maska; 'Wszystkie (auto)' -> wszystkie."""
     if option == ALL_BANDS_OPTION:
         return LTE_ALL
-    return bands_to_mask(parse_bands(option))
+    return bands_to_mask(parse_bands(option.split("(")[0]))
 
 
 def number(value: Any) -> float | None:
@@ -247,6 +309,19 @@ def as_list(value: Any) -> list[Any]:
     if isinstance(value, list):
         return value
     return [value]
+
+
+WIFI_BANDS = {"0": "2,4 GHz", "1": "5 GHz"}
+
+
+def wifi_radios(section: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """Nadajniki Wi-Fi z /api/wlan/status-switch-settings."""
+    radios = as_list(((section or {}).get("radios") or {}).get("radio"))
+    return [radio for radio in radios if isinstance(radio, dict) and "index" in radio]
+
+
+def wifi_band_name(index: str) -> str:
+    return WIFI_BANDS.get(str(index), f"#{index}")
 
 
 def plmn_option(name: str, numeric: str, rat: str) -> str:

@@ -24,7 +24,7 @@ from huawei_lte_api.Session import Session
 import requests
 
 from .const import REQUEST_TIMEOUT, SCAN_TIMEOUT
-from .helpers import NETWORK_BAND_ALL, format_mask
+from .helpers import NETWORK_BAND_ALL, format_mask, wifi_radios
 from .login import login
 
 _LOGGER = logging.getLogger(__name__)
@@ -59,6 +59,7 @@ POLL_ENDPOINTS: dict[str, tuple[str, str]] = {
     "net_mode": ("net", "net_mode"),
     "register": ("net", "register"),
     "information": ("device", "information"),
+    "wifi": ("wlan", "status_switch_settings"),
 }
 
 
@@ -158,6 +159,7 @@ class RouterApi:
                 ("information", client.device.information),
                 ("basic_information", client.device.basic_information),
                 ("mode_list", client.net.net_mode_list),
+                ("wifi", client.wlan.status_switch_settings),
             ):
                 try:
                     result[key] = getter() or {}
@@ -218,3 +220,48 @@ class RouterApi:
             client.net.set_register(mode=mode, plmn=plmn, rat=rat)
 
         self._call(write)
+
+    def set_wifi(self, enabled: bool, index: str | None = None) -> None:
+        """Włącz lub wyłącz nadajniki Wi-Fi (wszystkie albo jeden, po indeksie).
+
+        Zmienia wyłącznie pole wifienable w wlan/status-switch-settings, tak jak
+        przełącznik w panelu routera; nazwy sieci i hasła nie są przesyłane.
+        """
+
+        def write(client: Client) -> None:
+            current = client.wlan.status_switch_settings() or {}
+            radios = [dict(radio) for radio in wifi_radios(current)]
+            if not radios:
+                raise RouterError("router nie udostępnia przełącznika Wi-Fi")
+            if index is not None and all(str(r.get("index")) != index for r in radios):
+                raise RouterError(f"brak nadajnika Wi-Fi o indeksie {index}")
+            for radio in radios:
+                if index is None or str(radio.get("index")) == index:
+                    radio["wifienable"] = "1" if enabled else "0"
+            _LOGGER.info(
+                "Wi-Fi %s (%s)", "włączam" if enabled else "wyłączam", index or "wszystkie"
+            )
+            assert self._connection is not None
+            self._connection.post_set(
+                "wlan/status-switch-settings",
+                {"radios": {"radio": radios}, "WifiRestart": 1},
+            )
+
+        self._call(write)
+
+    def reboot(self) -> None:
+        """Uruchom router ponownie. Sesja przestaje być ważna."""
+
+        def write(client: Client) -> None:
+            _LOGGER.warning("Uruchamiam router ponownie")
+            assert self._connection is not None
+            self._connection.post_set("device/control", {"Control": 1})
+
+        try:
+            self._call(write)
+        except RouterConnectionError:
+            # router potrafi zerwać połączenie przed odpowiedzią: restart i tak trwa
+            _LOGGER.debug("Router nie odpowiedział na polecenie restartu", exc_info=True)
+        finally:
+            with self._lock:
+                self._drop()

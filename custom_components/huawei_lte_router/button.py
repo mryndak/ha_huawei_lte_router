@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 
-from homeassistant.components.button import ButtonEntity
+from homeassistant.components.button import ButtonDeviceClass, ButtonEntity
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
@@ -21,7 +21,20 @@ async def async_setup_entry(
     entry: RouterConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    async_add_entities([ScanNetworksButton(entry.runtime_data)])
+    async_add_entities([ScanNetworksButton(entry.runtime_data), RebootButton(entry.runtime_data)])
+
+
+class RebootButton(RouterEntity, ButtonEntity):
+    """Ponowne uruchomienie routera."""
+
+    _attr_device_class = ButtonDeviceClass.RESTART
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, coordinator: RouterCoordinator) -> None:
+        super().__init__(coordinator, "reboot")
+
+    async def async_press(self) -> None:
+        await self.coordinator.async_reboot()
 
 
 class ScanNetworksButton(RouterEntity, ButtonEntity):

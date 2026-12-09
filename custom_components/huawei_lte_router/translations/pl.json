@@ -53,7 +53,8 @@
       "roaming": { "name": "Roaming" }
     },
     "button": {
-      "scan_networks": { "name": "Wyszukaj sieci" }
+      "scan_networks": { "name": "Wyszukaj sieci" },
+      "reboot": { "name": "Uruchom ponownie" }
     },
     "select": {
       "lte_band_preset": { "name": "Pasma LTE" },
@@ -120,7 +121,9 @@
       "total_upload": { "name": "Wysłane dane" }
     },
     "switch": {
-      "lte_band": { "name": "Pasmo {band}" }
+      "lte_band": { "name": "Pasmo {band}" },
+      "wifi": { "name": "Wi-Fi" },
+      "wifi_band": { "name": "Wi-Fi {band}" }
     }
   },
   "services": {
