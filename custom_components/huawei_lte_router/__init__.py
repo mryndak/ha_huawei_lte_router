@@ -17,9 +17,14 @@ from homeassistant.helpers.typing import ConfigType
 
 from .api import RouterApi, RouterAuthError, RouterError
 from .const import (
+    ATTR_BAND,
     ATTR_BANDS,
     ATTR_CONFIG_ENTRY_ID,
+    ATTR_TIMEOUT,
     DOMAIN,
+    FORCE_MAX_TIMEOUT,
+    FORCE_TIMEOUT,
+    SERVICE_FORCE_PRIMARY_BAND,
     SERVICE_SCAN_NETWORKS,
     SERVICE_SET_LTE_BANDS,
 )
@@ -43,6 +48,16 @@ SET_BANDS_SCHEMA = vol.Schema(
     }
 )
 SCAN_SCHEMA = vol.Schema({vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string})
+FORCE_SCHEMA = vol.Schema(
+    {
+        vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string,
+        vol.Required(ATTR_BAND): vol.Any(cv.string, vol.Coerce(int)),
+        vol.Optional(ATTR_BANDS): vol.Any(cv.string, [vol.Any(cv.string, vol.Coerce(int))]),
+        vol.Optional(ATTR_TIMEOUT, default=FORCE_TIMEOUT): vol.All(
+            vol.Coerce(int), vol.Range(min=10, max=FORCE_MAX_TIMEOUT)
+        ),
+    }
+)
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -75,6 +90,25 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         networks = await coordinator_for(call).async_scan_networks()
         return {"networks": networks}
 
+    async def force_primary_band(call: ServiceCall) -> ServiceResponse:
+        try:
+            band = parse_bands(call.data[ATTR_BAND])
+            bands = parse_bands(call.data[ATTR_BANDS]) if ATTR_BANDS in call.data else None
+        except ValueError as err:
+            raise ServiceValidationError(f"Nieprawidłowe pasmo: {err}") from err
+        if len(band) != 1:
+            raise ServiceValidationError("Podaj jedno pasmo główne, np. B7")
+        return await coordinator_for(call).async_force_primary_band(
+            band[0], bands, call.data[ATTR_TIMEOUT]
+        )
+
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_FORCE_PRIMARY_BAND,
+        force_primary_band,
+        schema=FORCE_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
     hass.services.async_register(
         DOMAIN, SERVICE_SET_LTE_BANDS, set_lte_bands, schema=SET_BANDS_SCHEMA
     )

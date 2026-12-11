@@ -84,6 +84,8 @@ i ustawień zależy od modelu i oprogramowania.
 | Wi-Fi | switch | Włącza / wyłącza wszystkie nadajniki Wi-Fi (`wlan/status-switch-settings`). Tworzony, gdy router udostępnia ten punkt końcowy. |
 | Wi-Fi 2,4 GHz, Wi-Fi 5 GHz | switch | Osobne nadajniki; tworzone przy routerach dwuzakresowych |
 | Uruchom ponownie | button | Restart routera (`device/control`, `Control=1`) |
+| Preferowane pasmo główne | select | Pasmo, które ustawia przycisk **Wymuś pasmo główne**. Sam wybór nie zmienia routera; wartość jest przywracana po restarcie Home Assistanta. |
+| Wymuś pasmo główne | button | Wymusza pasmo z listy **Preferowane pasmo główne** jako główne (patrz [Pasmo główne](#pasmo-główne)). Działa w tle; niedostępny, dopóki pasmo nie jest wybrane lub wymuszanie trwa. |
 
 Zmiana pasm zachowuje tryb sieci, a zmiana trybu sieci zachowuje maskę pasm.
 Przełączanie Wi-Fi zmienia wyłącznie pole `wifienable` nadajników; nazwy sieci i hasła
@@ -114,6 +116,66 @@ Wyszukuje sieci operatorów i zwraca ich listę (`numeric`, `rat`, `name`, `stat
 ```yaml
 action: huawei_lte_router.scan_networks
 response_variable: wynik
+```
+
+### `huawei_lte_router.force_primary_band`
+
+Ustawia wskazane pasmo jako główne (PCC), a pozostałe pasma zestawu jako dodatkowe.
+Szczegóły w [Pasmo główne](#pasmo-główne).
+
+| Pole | Wymagane | Opis |
+|---|---|---|
+| `band` | tak | Pasmo główne: `"B7"` albo `7` |
+| `bands` | nie | Zestaw pasm na koniec, np. `"B1+B7"`; domyślnie obecnie włączone pasma. Musi zawierać `band`. |
+| `timeout` | nie | Czas oczekiwania na połączenie na paśmie `band` (10–600 s, domyślnie 120) |
+| `config_entry_id` | przy kilku routerach | Router docelowy |
+
+Odpowiedź: `success` (pasmo główne to `band` po zakończeniu), `changed` (czy zmieniano
+pasma), `primary_band`, `bands`, `elapsed` (s), `message`.
+
+```yaml
+action: huawei_lte_router.force_primary_band
+data:
+  band: B7
+  bands: B1+B7
+response_variable: wynik
+```
+
+## Pasmo główne
+
+Router nie udostępnia wyboru pasma głównego; wybiera je sieć operatora (priorytety
+komórek, progi sygnału). Maska pasm decyduje tylko, z których pasm router może
+korzystać. Wymuszanie wykorzystuje to, że przy działającym połączeniu sieć zwykle
+zostawia pasmo główne i dokłada nośne dodatkowe:
+
+1. maska pasm zostaje ograniczona do pasma `band`, router łączy się na nim ponownie,
+2. integracja czeka (co 5 s), aż czujnik pasma głównego pokaże `band`, najdłużej `timeout`,
+3. po 10 s wraca docelowy zestaw pasm; pozostałe pasma dołączają jako dodatkowe (CA),
+4. przez 30 s integracja obserwuje pasmo główne i zwraca wynik.
+
+Jeśli router nie połączy się na paśmie `band` w czasie `timeout`, zestaw pasm zostaje
+przywrócony, a akcja kończy się błędem. Zestaw pasm jest przywracany także przy
+przerwaniu (np. zatrzymaniu Home Assistanta). Gdy `band` już jest pasmem głównym,
+a zestaw pasm się zgadza, nic nie jest zmieniane.
+
+Efekt trwa do ponownego połączenia z siecią (zerwanie połączenia, restart routera,
+przełączenie komórki), po którym sieć znów wybiera pasmo główne sama. Wymuszanie
+przerywa transmisję danych dwukrotnie, zwykle na 10–30 s.
+
+Przykład automatyzacji przywracającej B7 jako pasmo główne:
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: sensor.huawei_b628_265_pasmo_glowne
+    to: "B1 (2100 MHz)"
+    for: "00:05:00"
+actions:
+  - action: huawei_lte_router.force_primary_band
+    data:
+      band: B7
+mode: single
+max_exceeded: silent
 ```
 
 ## Uwagi techniczne

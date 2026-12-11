@@ -54,7 +54,8 @@
     },
     "button": {
       "scan_networks": { "name": "Wyszukaj sieci" },
-      "reboot": { "name": "Uruchom ponownie" }
+      "reboot": { "name": "Uruchom ponownie" },
+      "force_primary_band": { "name": "Wymuś pasmo główne" }
     },
     "select": {
       "lte_band_preset": { "name": "Pasma LTE" },
@@ -77,7 +78,8 @@
           "manual": "Ręczne"
         }
       },
-      "preferred_network": { "name": "Sieć operatora" }
+      "preferred_network": { "name": "Sieć operatora" },
+      "preferred_primary_band": { "name": "Preferowane pasmo główne" }
     },
     "sensor": {
       "rsrp": { "name": "RSRP" },
@@ -145,6 +147,28 @@
       "name": "Wyszukaj sieci",
       "description": "Wyszukuje dostępne sieci operatorów (do kilku minut, internet zostaje przerwany). Wynik trafia do czujnika Dostępne sieci i listy Sieć operatora.",
       "fields": {
+        "config_entry_id": {
+          "name": "Router",
+          "description": "Potrzebne tylko przy kilku routerach."
+        }
+      }
+    },
+    "force_primary_band": {
+      "name": "Wymuś pasmo główne",
+      "description": "Router nie pozwala wybrać pasma głównego (decyduje sieć). Usługa włącza na chwilę tylko podane pasmo, czeka, aż router połączy się na nim, i przywraca zestaw pasm, by pozostałe dołączyły jako dodatkowe (agregacja). Internet znika na kilkanaście sekund. Efekt trwa do zerwania połączenia.",
+      "fields": {
+        "band": {
+          "name": "Pasmo główne",
+          "description": "Pasmo, które ma być główne, np. B7."
+        },
+        "bands": {
+          "name": "Zestaw pasm",
+          "description": "Pasma włączone na koniec, np. B1+B7. Domyślnie obecnie włączone pasma; musi zawierać pasmo główne."
+        },
+        "timeout": {
+          "name": "Limit czasu",
+          "description": "Ile sekund czekać na połączenie na podanym paśmie. Po przekroczeniu pasma wracają do zestawu."
+        },
         "config_entry_id": {
           "name": "Router",
           "description": "Potrzebne tylko przy kilku routerach."

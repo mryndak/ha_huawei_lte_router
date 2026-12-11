@@ -7,11 +7,13 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.restore_state import RestoreEntity
 
 from .coordinator import RouterConfigEntry, RouterCoordinator
 from .entity import RouterEntity
 from .helpers import (
     NETWORK_MODES,
+    band_name,
     current_preset,
     option_to_mask,
     plmn_option,
@@ -34,6 +36,7 @@ async def async_setup_entry(
             NetworkModeSelect(coordinator),
             NetworkSelectionSelect(coordinator),
             PreferredNetworkSelect(coordinator),
+            PreferredPrimaryBandSelect(coordinator),
         ]
     )
 
@@ -183,3 +186,36 @@ class PreferredNetworkSelect(RouterEntity, SelectEntity):
             raise HomeAssistantError(f"Nieznana sieć: {option}")
         numeric, rat = choices[option]
         await self.coordinator.async_set_manual_network(numeric, rat)
+
+
+class PreferredPrimaryBandSelect(RouterEntity, SelectEntity, RestoreEntity):
+    """Pasmo, które przycisk "Wymuś pasmo główne" ustawia jako główne.
+
+    Sam wybór niczego w routerze nie zmienia; wartość jest pamiętana w Home Assistancie.
+    """
+
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, coordinator: RouterCoordinator) -> None:
+        super().__init__(coordinator, "preferred_primary_band")
+        self._bands = {band_name(band): band for band in coordinator.supported_bands}
+        self._attr_options = list(self._bands)
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        if last is not None and last.state in self._bands:
+            self.coordinator.preferred_primary_band = self._bands[last.state]
+            # przycisk mógł zostać dodany wcześniej: odśwież jego dostępność
+            self.coordinator.async_update_listeners()
+
+    @property
+    def current_option(self) -> str | None:
+        band = self.coordinator.preferred_primary_band
+        return band_name(band) if band is not None else None
+
+    async def async_select_option(self, option: str) -> None:
+        if option not in self._bands:
+            raise HomeAssistantError(f"Nieznane pasmo: {option}")
+        self.coordinator.preferred_primary_band = self._bands[option]
+        self.coordinator.async_update_listeners()

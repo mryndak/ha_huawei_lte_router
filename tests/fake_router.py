@@ -158,6 +158,14 @@ class FakeRouter:
         # B628 z "emui webui 6.0" loguje przez SCRAM; False: stare logowanie SHA256
         self.scram = True
         self.challenges: dict[str, dict[str, str]] = {}
+        # Jak sieć wybiera pasmo główne po zmianie pasm: dopóki obecne pasmo jest
+        # dozwolone, połączenie zostaje na nim; inaczej router łączy się na
+        # pierwszym dozwolonym paśmie z tej listy (priorytety sieci).
+        self.network_priority = [1, 3, 7, 20]
+        # True: sieć przenosi połączenie przy każdej zmianie pasm
+        self.reattach_on_change = False
+        # Pasma bez zasięgu: router nie połączy się na nich
+        self.no_coverage: set[int] = set()
         self.lock = threading.Lock()
         self._server: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
@@ -184,6 +192,20 @@ class FakeRouter:
             self._server.server_close()
         if self._thread is not None:
             self._thread.join(5)
+
+    def select_primary_band(self) -> None:
+        """Pasmo główne po zmianie dozwolonych pasm (wywoływane pod blokadą)."""
+        mask = int(self.state["net_mode"]["LTEBand"], 16)
+        allowed = [band for band in range(1, 65) if mask >> (band - 1) & 1]
+        signal = self.state["signal"]
+        current = int(signal["band"]) if signal["band"] else None
+        if current in allowed and not self.reattach_on_change:
+            return
+        for band in self.network_priority:
+            if band in allowed and band not in self.no_coverage:
+                signal["band"] = str(band)
+                return
+        signal["band"] = ""
 
     def expire_sessions(self) -> None:
         with self.lock:
@@ -362,6 +384,7 @@ class _Handler(BaseHTTPRequestHandler):
                     "NetworkBand": body["NetworkBand"],
                     "LTEBand": body["LTEBand"],
                 }
+                router.select_primary_band()
             self._send(response("OK"), {"__RequestVerificationToken": secrets.token_hex(16)})
             return
         if endpoint == "wlan/status-switch-settings":

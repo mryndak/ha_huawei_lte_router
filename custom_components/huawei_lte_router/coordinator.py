@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import timedelta
 import logging
+import time
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -14,6 +16,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from .api import RouterApi, RouterAuthError, RouterError
+from . import const
 from .const import (
     CONF_PRESETS,
     CONF_SCAN_INTERVAL,
@@ -27,7 +30,9 @@ from .helpers import (
     available_modes,
     band_bit,
     bands_to_mask,
+    bands_label,
     effective_bands,
+    integer,
     parse_mask,
     parse_plmn_list,
     parse_presets,
@@ -73,6 +78,10 @@ class RouterCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.networks: list[dict[str, str]] | None = None
         self.last_scan: Any = None
         self.scanning = False
+        # Trwa wymuszanie pasma głównego (blokuje kolejne wywołania)
+        self.forcing = False
+        # Pasmo wybrane na liście "Preferowane pasmo główne"
+        self.preferred_primary_band: int | None = None
 
     # --- odczyty -----------------------------------------------------------------
 
@@ -91,6 +100,11 @@ class RouterCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     @property
     def lte_mask(self) -> int | None:
         return parse_mask(self.section("net_mode").get("LTEBand"))
+
+    @property
+    def primary_band(self) -> int | None:
+        """Pasmo głównej komórki (PCC) zgłaszane przez router."""
+        return integer(self.section("signal").get("band"))
 
     @property
     def enabled_bands(self) -> list[int]:
@@ -127,6 +141,10 @@ class RouterCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def async_set_lte_mask(self, mask: int) -> None:
         """Ustaw pasma LTE (maska bitowa). Pusta maska jest odrzucana."""
+        self._validate_mask(mask)
+        await self._write(self.api.set_net_mode, lte_mask=mask)
+
+    def _validate_mask(self, mask: int) -> None:
         if mask != LTE_ALL:
             unsupported = [
                 bit + 1
@@ -139,7 +157,6 @@ class RouterCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 )
             if mask == 0:
                 raise HomeAssistantError("Musi zostać włączone co najmniej jedno pasmo LTE")
-        await self._write(self.api.set_net_mode, lte_mask=mask)
 
     async def async_set_lte_bands(self, bands: list[int]) -> None:
         await self.async_set_lte_mask(bands_to_mask(bands))
@@ -206,3 +223,110 @@ class RouterCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.last_scan = dt_util.utcnow()
         await self.async_refresh()
         return self.networks
+
+    async def async_force_primary_band(
+        self,
+        band: int,
+        bands: list[int] | None = None,
+        timeout: float = const.FORCE_TIMEOUT,
+    ) -> dict[str, Any]:
+        """Spraw, by `band` było pasmem głównym, a pozostałe pasma dodatkowymi.
+
+        Router nie pozwala wskazać pasma głównego, decyduje o nim sieć. Router
+        dostaje więc na chwilę tylko `band`, a gdy połączy się na nim, wraca
+        zestaw pasm (`bands`, domyślnie obecny). Przy działającym połączeniu sieć
+        zwykle zostawia pasmo główne i dokłada pozostałe jako dodatkowe (CA),
+        dopóki połączenie nie zostanie zerwane.
+        """
+        if band not in self.supported_bands:
+            raise HomeAssistantError(f"Router nie obsługuje pasma B{band}")
+        if self.forcing:
+            raise HomeAssistantError("Wymuszanie pasma głównego już trwa")
+        current_mask = self.lte_mask
+        if current_mask is None:
+            raise HomeAssistantError("Nie udało się odczytać ustawionych pasm LTE")
+        if bands is None:
+            final_mask = current_mask
+        else:
+            final_mask = bands_to_mask(bands)
+            if final_mask == bands_to_mask(self.supported_bands):
+                final_mask = LTE_ALL
+        final_bands = effective_bands(final_mask, self.supported_bands)
+        if band not in final_bands:
+            raise HomeAssistantError(
+                f"Pasmo B{band} musi być w zestawie pasm ({bands_label(final_bands)})"
+            )
+        if bands is not None:
+            # sprawdza też pasma nieobsługiwane i pustą maskę, zanim cokolwiek zmienimy
+            self._validate_mask(final_mask)
+
+        started = time.monotonic()
+
+        def result(success: bool, changed: bool, message: str) -> dict[str, Any]:
+            primary = self.primary_band
+            return {
+                "success": success,
+                "changed": changed,
+                "primary_band": f"B{primary}" if primary is not None else None,
+                "bands": bands_label(self.enabled_bands),
+                "elapsed": round(time.monotonic() - started),
+                "message": message,
+            }
+
+        if self.primary_band == band and current_mask == final_mask:
+            return result(True, False, f"B{band} już jest pasmem głównym")
+
+        self.forcing = True
+        self.async_update_listeners()
+        restored = False
+        try:
+            if self.primary_band != band:
+                await self.async_set_lte_mask(band_bit(band))
+                if not await self._async_wait_for_primary(band, timeout):
+                    await self.async_set_lte_mask(final_mask)
+                    restored = True
+                    raise HomeAssistantError(
+                        f"Router nie połączył się na B{band} w ciągu {round(timeout)} s; "
+                        f"przywrócono pasma {bands_label(final_bands)}"
+                    )
+                await asyncio.sleep(const.FORCE_SETTLE)
+            await self.async_set_lte_mask(final_mask)
+            restored = True
+            # sieć może jeszcze przenieść połączenie na inne pasmo: poczekaj chwilę
+            await self._async_wait_for_primary(band, const.FORCE_VERIFY, settle=True)
+        finally:
+            if not restored:
+                # przerwane (np. zatrzymanie Home Assistanta): nie zostawiaj jednego pasma
+                try:
+                    await self.hass.async_add_executor_job(
+                        lambda: self.api.set_net_mode(lte_mask=final_mask)
+                    )
+                except RouterError as err:
+                    _LOGGER.warning("Nie udało się przywrócić pasm LTE: %s", err)
+            self.forcing = False
+            self.async_update_listeners()
+
+        if self.primary_band == band:
+            return result(True, True, f"B{band} jest pasmem głównym")
+        return result(
+            False,
+            True,
+            f"Sieć przeniosła połączenie z B{band} po przywróceniu pozostałych pasm",
+        )
+
+    async def _async_wait_for_primary(
+        self, band: int, timeout: float, *, settle: bool = False
+    ) -> bool:
+        """Czekaj, aż pasmem głównym będzie `band`.
+
+        settle=True: obserwuj przez cały czas `timeout` i zwróć stan na końcu
+        (pasmo główne może się zmienić tuż po przywróceniu zestawu pasm).
+        """
+        deadline = time.monotonic() + timeout
+        while True:
+            await self.async_refresh()
+            if self.primary_band == band and not settle:
+                return True
+            if time.monotonic() >= deadline:
+                return self.primary_band == band
+            await asyncio.sleep(const.FORCE_POLL_INTERVAL)
