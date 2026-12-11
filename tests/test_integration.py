@@ -94,9 +94,11 @@ async def test_signal_and_network_sensors(ha: HomeAssistant, router: FakeRouter)
 async def test_device_info(ha: HomeAssistant, router: FakeRouter) -> None:
     from homeassistant.helpers import device_registry as dr
 
-    await setup_entry(ha, router)
-    device = dr.async_get(ha).async_get_device(identifiers={(DOMAIN, "TEST1234567890")})
-    assert device is not None
+    entry = await setup_entry(ha, router)
+    devices = dr.async_entries_for_config_entry(dr.async_get(ha), entry.entry_id)
+    assert len(devices) == 1
+    device = devices[0]
+    assert (DOMAIN, "TEST1234567890") in device.identifiers
     assert device.manufacturer == "Huawei"
     assert device.model == "HUAWEI 4G CPE Pro 2"
     assert device.model_id == "B628-265"

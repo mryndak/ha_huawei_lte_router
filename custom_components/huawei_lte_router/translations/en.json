@@ -54,7 +54,8 @@
     },
     "button": {
       "scan_networks": { "name": "Scan networks" },
-      "reboot": { "name": "Restart" }
+      "reboot": { "name": "Restart" },
+      "force_primary_band": { "name": "Force primary band" }
     },
     "select": {
       "lte_band_preset": { "name": "LTE bands" },
@@ -77,7 +78,8 @@
           "manual": "Manual"
         }
       },
-      "preferred_network": { "name": "Operator network" }
+      "preferred_network": { "name": "Operator network" },
+      "preferred_primary_band": { "name": "Preferred primary band" }
     },
     "sensor": {
       "rsrp": { "name": "RSRP" },
@@ -148,6 +150,28 @@
         "config_entry_id": {
           "name": "Router",
           "description": "Needed only with more than one router."
+        }
+      }
+    },
+    "force_primary_band": {
+      "name": "Force primary band",
+      "description": "The router cannot choose its primary band (the network decides). This briefly enables only the given band, waits until the router connects on it, then restores the band set so the other bands join as secondary carriers (carrier aggregation). Internet drops for a few seconds. The effect lasts until the connection is re-established.",
+      "fields": {
+        "band": {
+          "name": "Primary band",
+          "description": "Band to use as primary, e.g. B7."
+        },
+        "bands": {
+          "name": "Band set",
+          "description": "Bands enabled at the end, e.g. B1+B7. Defaults to the currently enabled bands; must include the primary band."
+        },
+        "timeout": {
+          "name": "Timeout",
+          "description": "Seconds to wait for a connection on the band. On timeout the band set is restored."
+        },
+        "config_entry_id": {
+          "name": "Router",
+          "description": "Only needed with several routers."
         }
       }
     }
